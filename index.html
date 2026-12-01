@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Boggle Solver</title>
+<style>
+  :root {
+    --bg: #11131a; --panel: #1a1d27; --line: #2b3040;
+    --fg: #e6e8ef; --dim: #8b93a7; --accent: #ffc247; --hot: #ff7b4a;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f5f6f9; --panel: #fff; --line: #dfe2ea;
+      --fg: #1a1d27; --dim: #6b7384; --accent: #b87400; --hot: #d2451b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 2rem 1rem; background: var(--bg); color: var(--fg);
+    font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    display: flex; flex-direction: column; align-items: center; gap: 1.5rem;
+  }
+  h1 { margin: 0; font-size: 1.4rem; font-weight: 650; letter-spacing: -0.01em; }
+  .sub { color: var(--dim); font-size: 0.85rem; margin: -1.2rem 0 0; }
+  .wrap { display: flex; gap: 2rem; flex-wrap: wrap; justify-content: center; align-items: flex-start; }
+
+  .boardbox { position: relative; }
+  #board {
+    display: grid; grid-template-columns: repeat(4, 64px); gap: 6px;
+    background: var(--panel); padding: 10px; border-radius: 12px;
+    border: 1px solid var(--line);
+  }
+  .cell {
+    position: relative; width: 64px; height: 64px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--bg);
+    font: 600 26px/1 ui-monospace, monospace; color: var(--fg);
+    text-align: center; text-transform: uppercase; padding: 0;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  .cell:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .cell.lit { background: var(--accent); color: #11131a; border-color: var(--accent); }
+  .cell.lit.first { background: var(--hot); border-color: var(--hot); }
+  .qu::after {
+    content: "u"; position: absolute; right: 5px; bottom: 2px;
+    font-size: 13px; font-weight: 500; opacity: 0.55; text-transform: lowercase;
+  }
+  #trail { position: absolute; inset: 10px; pointer-events: none; }
+  #trail polyline { fill: none; stroke: var(--hot); stroke-width: 3;
+    stroke-linejoin: round; stroke-linecap: round; opacity: 0.8; }
+
+  .controls { display: flex; flex-direction: column; gap: 0.75rem; margin-top: 1rem; }
+  .row { display: flex; gap: 0.5rem; align-items: center; font-size: 0.85rem; color: var(--dim); }
+  button, select {
+    background: var(--panel); color: var(--fg); border: 1px solid var(--line);
+    border-radius: 7px; padding: 0.45rem 0.8rem; font: inherit; font-size: 0.85rem; cursor: pointer;
+  }
+  button:hover:not(:disabled), select:hover { border-color: var(--accent); }
+  button:disabled { opacity: 0.5; cursor: default; }
+
+  .results { background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 1rem 1.2rem; min-width: 320px; max-width: 460px; }
+  .stats { display: flex; gap: 1.5rem; padding-bottom: 0.75rem; margin-bottom: 0.5rem;
+    border-bottom: 1px solid var(--line); }
+  .stat b { display: block; font-size: 1.5rem; font-weight: 650; line-height: 1.1; }
+  .stat span { font-size: 0.7rem; color: var(--dim); text-transform: uppercase; letter-spacing: 0.05em; }
+  #list { max-height: 420px; overflow-y: auto; margin: 0; }
+  .grp { color: var(--dim); font-size: 0.7rem; text-transform: uppercase;
+    letter-spacing: 0.05em; margin: 0.7rem 0 0.25rem; }
+  .words { display: flex; flex-wrap: wrap; gap: 3px; }
+  .w { font: 500 13px/1 ui-monospace, monospace; text-transform: uppercase;
+    padding: 4px 6px; border-radius: 5px; cursor: default; }
+  .w:hover { background: var(--accent); color: #11131a; }
+  .w.q { color: var(--hot); }
+  .w.q:hover { background: var(--hot); color: #11131a; }
+  .msg { color: var(--dim); font-size: 0.85rem; }
+  .err { color: var(--hot); }
+  code { background: var(--bg); padding: 1px 5px; border-radius: 4px; font-size: 0.85em; }
+</style>
+</head>
+<body>
+
+<h1>Boggle Solver</h1>
+<p class="sub">Rust &rarr; WebAssembly, solving against a minimized DAWG. No server.</p>
+
+<div class="wrap">
+  <div>
+    <div class="boardbox">
+      <div id="board"></div>
+      <svg id="trail"><polyline id="trailline" points=""></polyline></svg>
+    </div>
+    <div class="controls">
+      <div class="row">
+        <button id="shake">Shake</button>
+        <button id="clear">Clear</button>
+      </div>
+      <div class="row">
+        <label for="qmode">Q&nbsp;cell</label>
+        <select id="qmode">
+          <option value="0">Q or Qu</option>
+          <option value="1">always Qu</option>
+          <option value="2">always plain Q</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="minlen">Min length</label>
+        <select id="minlen">
+          <option value="3" selected>3</option>
+          <option value="4">4</option>
+          <option value="5">5</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="results">
+    <div class="stats">
+      <div class="stat"><b id="nwords">&mdash;</b><span>words</span></div>
+      <div class="stat"><b id="npoints">&mdash;</b><span>points</span></div>
+      <div class="stat"><b id="ntime">&mdash;</b><span>solve time</span></div>
+    </div>
+    <div id="list"><p class="msg" id="status">Loading dictionary&hellip;</p></div>
+  </div>
+</div>
+
+<script>
+const CELLS = 16, SIZE = 4;
+// The standard 16 Boggle dice. "Qu" is a single face, which is exactly the
+// Qu rule the solver implements.
+const DICE = [
+  "aaeegn","abbjoo","achops","affkps","aoottw","cimotu","deilrx","delrvy",
+  "distty","eeghnw","eeinsu","ehrtvw","eiosst","elrtty","himnqu","hlnnrz",
+];
+
+const board = document.getElementById("board");
+const listEl = document.getElementById("list");
+const statusEl = document.getElementById("status");
+const trailLine = document.getElementById("trailline");
+const inputs = [];
+
+for (let i = 0; i < CELLS; i++) {
+  const el = document.createElement("input");
+  el.className = "cell";
+  el.maxLength = 1;
+  el.autocomplete = "off";
+  el.spellcheck = false;
+  el.dataset.i = i;
+  board.appendChild(el);
+  inputs.push(el);
+}
+
+let wasm = null, ready = false;
+
+// ---- wasm plumbing ----
+
+function writeBytes(bytes) {
+  const ptr = wasm.alloc(bytes.length);
+  new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes);
+  return ptr;
+}
+
+function solveBoard(letters, qmode, minLen) {
+  const ptr = writeBytes(new TextEncoder().encode(letters));
+  const t0 = performance.now();
+  const res = wasm.solve(ptr, qmode, minLen);
+  const ms = performance.now() - t0;
+  const json = new TextDecoder().decode(
+    new Uint8Array(wasm.memory.buffer, res, wasm.result_len()));
+  wasm.dealloc(ptr, letters.length);
+  return { data: JSON.parse(json), ms };
+}
+
+// instantiateStreaming rejects outright if the server sends a Content-Type
+// other than application/wasm, so keep a buffered path in reserve.
+async function instantiateWasm(url) {
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error(`${url}: ${resp.status}`);
+  const buffered = resp.clone();   // a body can only be consumed once
+  try {
+    return await WebAssembly.instantiateStreaming(resp, {});
+  } catch {
+    return await WebAssembly.instantiate(await buffered.arrayBuffer(), {});
+  }
+}
+
+async function boot() {
+  try {
+    const [mod, blob] = await Promise.all([
+      instantiateWasm("boggle.wasm"),
+      fetch("dawg.bin").then(r => {
+        if (!r.ok) throw new Error(`dawg.bin: ${r.status}`);
+        return r.arrayBuffer();
+      }),
+    ]);
+    wasm = mod.instance.exports;
+
+    const bytes = new Uint8Array(blob);
+    const ptr = writeBytes(bytes);
+    const edges = wasm.load_dawg(ptr, bytes.length);
+    wasm.dealloc(ptr, bytes.length);
+    if (edges === 0) throw new Error("dictionary blob rejected by the parser");
+
+    ready = true;
+    const kb = (bytes.length / 1024).toFixed(0);
+    statusEl.innerHTML = `${wasm.word_count().toLocaleString()} words &middot; `
+      + `${edges.toLocaleString()} edges &middot; ${kb}&nbsp;KiB. `
+      + `Type a board, or hit Shake.`;
+    shake();
+  } catch (e) {
+    statusEl.className = "msg err";
+    statusEl.textContent = `Could not load: ${e.message}. `
+      + `This page must be served over HTTP, not opened from a file:// path.`;
+  }
+}
+
+// ---- rendering ----
+
+function render(found, ms) {
+  document.getElementById("nwords").textContent = found.length;
+  document.getElementById("npoints").textContent =
+    found.reduce((a, w) => a + w.s, 0);
+  document.getElementById("ntime").textContent = `${ms.toFixed(1)}ms`;
+
+  listEl.innerHTML = "";
+  if (!found.length) {
+    listEl.innerHTML = `<p class="msg">No words on this board.</p>`;
+    return;
+  }
+
+  const byLen = new Map();
+  for (const w of found) {
+    if (!byLen.has(w.w.length)) byLen.set(w.w.length, []);
+    byLen.get(w.w.length).push(w);
+  }
+  for (const len of [...byLen.keys()].sort((a, b) => b - a)) {
+    const words = byLen.get(len);
+    const h = document.createElement("div");
+    h.className = "grp";
+    h.textContent = `${len} letters — ${words.length}`;
+    listEl.appendChild(h);
+
+    const box = document.createElement("div");
+    box.className = "words";
+    for (const w of words) {
+      const el = document.createElement("span");
+      // A path shorter than the word means a Qu cell did double duty.
+      const usedQu = w.p.length < w.w.length;
+      el.className = usedQu ? "w q" : "w";
+      el.textContent = w.w;
+      el.title = usedQu ? `${w.s} pts · ${w.p.length} cells via Qu` : `${w.s} pts`;
+      el.addEventListener("mouseenter", () => lightPath(w.p));
+      el.addEventListener("mouseleave", clearPath);
+      box.appendChild(el);
+    }
+    listEl.appendChild(box);
+  }
+}
+
+function lightPath(path) {
+  clearPath();
+  path.forEach((c, i) => {
+    inputs[c].classList.add("lit");
+    if (i === 0) inputs[c].classList.add("first");
+  });
+  // Draw the trail through the centre of each cell, relative to #board's padding.
+  const pts = path.map(c => {
+    const r = inputs[c];
+    return `${r.offsetLeft - 10 + r.offsetWidth / 2},${r.offsetTop - 10 + r.offsetHeight / 2}`;
+  });
+  trailLine.setAttribute("points", pts.join(" "));
+}
+
+function clearPath() {
+  for (const el of inputs) el.classList.remove("lit", "first");
+  trailLine.setAttribute("points", "");
+}
+
+// ---- input ----
+
+function currentBoard() {
+  return inputs.map(el => el.value.toLowerCase() || " ").join("");
+}
+
+function refresh() {
+  if (!ready) return;
+  for (const el of inputs) el.classList.toggle("qu", el.value.toLowerCase() === "q");
+
+  const letters = currentBoard();
+  if (/[^a-z]/.test(letters)) {
+    document.getElementById("nwords").textContent = "—";
+    document.getElementById("npoints").textContent = "—";
+    document.getElementById("ntime").textContent = "—";
+    const filled = letters.replace(/[^a-z]/g, "").length;
+    listEl.innerHTML = `<p class="msg">${CELLS - filled} cell${
+      CELLS - filled === 1 ? "" : "s"} still empty.</p>`;
+    return;
+  }
+
+  const qmode = +document.getElementById("qmode").value;
+  const minLen = +document.getElementById("minlen").value;
+  const { data, ms } = solveBoard(letters, qmode, minLen);
+  if (data.error) {
+    listEl.innerHTML = `<p class="msg err">${data.error}</p>`;
+    return;
+  }
+  render(data, ms);
+}
+
+board.addEventListener("input", e => {
+  const el = e.target;
+  el.value = el.value.replace(/[^a-zA-Z]/g, "").toLowerCase();
+  if (el.value) {
+    const next = +el.dataset.i + 1;
+    if (next < CELLS) inputs[next].focus();
+  }
+  refresh();
+});
+
+board.addEventListener("keydown", e => {
+  const i = +e.target.dataset.i;
+  const move = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -SIZE, ArrowDown: SIZE }[e.key];
+  if (move !== undefined) {
+    e.preventDefault();
+    const j = i + move;
+    if (j >= 0 && j < CELLS) inputs[j].focus();
+  } else if (e.key === "Backspace" && !e.target.value && i > 0) {
+    e.preventDefault();
+    inputs[i - 1].focus();
+    inputs[i - 1].value = "";
+    refresh();
+  }
+});
+
+function shake() {
+  const bag = DICE.slice();
+  for (let i = bag.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [bag[i], bag[j]] = [bag[j], bag[i]];
+  }
+  bag.forEach((die, i) => {
+    inputs[i].value = die[Math.floor(Math.random() * die.length)];
+  });
+  refresh();
+}
+
+document.getElementById("shake").addEventListener("click", shake);
+document.getElementById("clear").addEventListener("click", () => {
+  for (const el of inputs) el.value = "";
+  refresh();
+  inputs[0].focus();
+});
+document.getElementById("qmode").addEventListener("change", refresh);
+document.getElementById("minlen").addEventListener("change", refresh);
+
+boot();
+</script>
+</body>
+</html>

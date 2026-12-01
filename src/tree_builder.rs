@@ -51,8 +51,7 @@ pub fn build_tree(prune_ends: &bool) -> Vec<Node> {
     //run the tree building in a thread so that we can allocate enough memory for it
     std::thread::Builder::new().stack_size(32 * 1024).spawn(||{
 
-        let path: &Path = Path::new("src/filtered.txt");
-        //let path: &Path = Path::new("src/umich-word-list.txt");
+        let path: &Path = Path::new("data/words.txt");
 
         let tree: Vec<Node> = gen_tree(path, &false);
 

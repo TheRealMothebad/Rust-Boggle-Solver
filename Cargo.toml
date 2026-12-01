@@ -1,3 +1,6 @@
+[workspace]
+members = ["crates/boggle-core", "crates/boggle-build", "crates/boggle-wasm"]
+
 [package]
 name = "rs_boggle_website"
 version = "0.1.0"
@@ -9,3 +12,8 @@ edition = "2021"
 regex = "1.8.2"
 serde_json = "1.0.107"
 serde = "1.0.189"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
