@@ -2,19 +2,57 @@ use std::{
     io::{prelude::*, BufReader},
     net::{TcpListener, TcpStream}, usize,
 };
+use std::fs::File;
 use regex::Regex;
-use tree_builder::{Node, char_to_usize};
+use tree_builder::{Node, Edge, char_to_usize};
+
 
 mod tree_builder;
 
 fn main() {
-    let listener = TcpListener::bind("127.0.0.1:7878").unwrap();
-    let tree: Vec<tree_builder::Node> = tree_builder::build_tree();
+    //let listener = TcpListener::bind("127.0.0.1:7878").unwrap();
+    let tree: Vec<tree_builder::Node> = tree_builder::build_tree(&false);
 
-    for stream in listener.incoming() {
-        let stream = stream.unwrap();
-        handle_connection(stream, &tree);
+    let mut s: String = "data = '[".to_owned();
+
+    for node in &tree {
+        s.push_str("{\"l\":\"");
+        s.push_str(&node.letter.to_string());
+        s.push_str("\",\"c\":{");
+        for key in node.children.keys() {
+            s.push('"');
+            s.push_str(&key.to_string());
+            s.push_str("\":{\"d\":");
+            let edge: &Edge = node.children.get(key).unwrap();
+            s.push_str(&edge.dest.to_string());
+            s.push_str(", \"c\":");
+            s.push_str(&edge.count.to_string());
+            s.push('}');
+            s.push_str(",");
+        }
+        if !node.children.is_empty() {
+            s.truncate(s.len() - 1);
+        }
+        s.push_str("},\"w\":");
+        s.push(if node.is_word {'1'} else {'0'});
+        s.push_str("},");
     }
+    s.truncate(s.len() - 1);
+    s.push(']');
+    s.push('\'');
+
+
+    let mut file = File::create("data.js").unwrap();
+
+    file.write(s.as_ref()).unwrap();
+
+
+    println!("json written");
+
+    // for stream in listener.incoming() {
+    //     let stream = stream.unwrap();
+    //     handle_connection(stream, &tree);
+    // }
 }
 
 fn handle_connection(mut stream: TcpStream, tree: &Vec<tree_builder::Node>) {
@@ -92,7 +130,7 @@ fn scraper_worm(curr_pos: Position, word_progress: String, board: &[char; 16],
                     let next_letter: &char = &board[(new_position.1 * 4 + new_position.0) as usize];
                     let current_node: &Node = tree.get(tree_node).unwrap();
                     if current_node.children.contains_key(next_letter) {
-                        let next_node_index: usize = *current_node.children.get(next_letter).unwrap();
+                        let next_node_index: usize = current_node.children.get(next_letter).unwrap().dest;
                         let next_node: &Node = tree.get(next_node_index).unwrap();
 
                         let mut new_word_progress: String = word_progress.clone();
