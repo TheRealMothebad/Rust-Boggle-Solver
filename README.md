@@ -4,8 +4,7 @@ Finds every word on a 4x4 Boggle board. The solver is Rust compiled to
 WebAssembly and reads a minimized DAWG, so the whole thing is static files
 with no server: a board solves in about 0.5 ms in the browser.
 
-Deploys to https://therealmothebad.github.io/rs_boggle_website/ once GitHub
-Pages is pointed at this branch's root.
+Live at https://boggle.umbriac.com
 
 ## Build
 
@@ -24,7 +23,7 @@ root directly and there is no build step on its side.
 | --- | --- |
 | `crates/boggle-core` | trie, DAWG minimizer, binary format, solver. No I/O. |
 | `crates/boggle-build` | word list to `dawg.bin`; `examples/solve.rs` solves natively |
-| `crates/boggle-wasm` | `cdylib` exposing six `extern "C"` functions |
+| `crates/boggle-wasm` | `cdylib` exposing seven `extern "C"` functions |
 | `index.html` | the page; no dependencies, no build step |
 | `src/` | the original server-based implementation, superseded |
 
@@ -38,7 +37,7 @@ returns results. That is what lets the same solver run natively under
 merging structurally identical subtrees, so every word sharing a tail such as
 `-ing` or `-ness` stores it once.
 
-    592 KiB on disk, 404 KiB gzipped, 4.42 bytes per word
+    592 KiB on disk, 413 KiB gzipped, 4.42 bytes per word
 
 The blob is an edge list rather than an array of nodes with a child bitmask.
 Bitmask descent by `popcount` needs a node's children to be contiguous, which
@@ -91,6 +90,5 @@ Note that neither covers rendering. Visual regressions need a real browser;
 
 ## Credits
 
-Board solver and word-list tooling by John Umbriac: the trie, the depth-first
-board search, and the idea of collapsing shared word endings. DAWG
-minimization, WebAssembly packaging and the web UI by Claude.
+Tree-gen and search algorithm by John Umbriac, WASM conversion and UI by Claude.</p>
+
