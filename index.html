@@ -67,6 +67,9 @@
   }
   button:hover:not(:disabled), select:hover { border-color: var(--accent); }
   button:disabled { opacity: 0.5; cursor: default; }
+  .srclink { color: var(--dim); font-size: 0.85rem; text-decoration: none;
+    border-bottom: 1px solid var(--line); padding-bottom: 1px; }
+  .srclink:hover { color: var(--accent); border-color: var(--accent); }
 
   .results { background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
     padding: 1rem 1.2rem; min-width: 320px; max-width: 460px; }
@@ -121,6 +124,10 @@
           <option value="4">4</option>
           <option value="5">5</option>
         </select>
+      </div>
+      <div class="row">
+        <a class="srclink" target="_blank" rel="noopener"
+           href="https://github.com/TheRealMothebad/Rust-Boggle-Solver">Source on GitHub</a>
       </div>
     </div>
   </div>
